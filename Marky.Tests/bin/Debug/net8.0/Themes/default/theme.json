@@ -1,0 +1,6 @@
+{
+  "name": "Default Theme",
+  "stylesheet": "style.css",
+  "template": "template.html",
+  "syntaxHighlightingTheme": "default"
+}

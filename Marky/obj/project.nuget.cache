@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "dgSpecHash": "/NJ9BwTiVjE=",
+  "success": true,
+  "projectFilePath": "/Users/charlesbett/Source/marky/Marky/Marky.csproj",
+  "expectedPackageFiles": [
+    "/Users/charlesbett/.nuget/packages/emojitoolkit/15.1.1/emojitoolkit.15.1.1.nupkg.sha512",
+    "/Users/charlesbett/.nuget/packages/yamldotnet/15.1.2/yamldotnet.15.1.2.nupkg.sha512"
+  ],
+  "logs": []
+}
