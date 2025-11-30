@@ -8,8 +8,19 @@ namespace Marky.States
     {
         public void ProcessLine(MarkdownConverter converter, string line, List<string> htmlBody)
         {
+            var rawLine = line ?? string.Empty;
+            var trimmedLeft = rawLine.TrimStart();
+            if (FencedCodeBlockRule.IsFencedCodeBlock(trimmedLeft))
+            {
+                // Finish any pending paragraph text inside the <li>
+                converter.FlushParagraphBuffer(htmlBody);
+
+                // Now enter fenced code state; we pass the trimmed fence line
+                converter.TransitionToState(BlockState.InFencedCodeBlock, trimmedLeft, htmlBody);
+                return;
+            }
             // Check if it's a new list item
-            if (UnorderedListRule.IsUnorderedList(line) || OrderedListRule.IsOrderedList(line))
+            if (line != null && (UnorderedListRule.IsUnorderedList(line) || OrderedListRule.IsOrderedList(line)))
             {
                 converter.HandleListLogic(line, htmlBody);
                 return;

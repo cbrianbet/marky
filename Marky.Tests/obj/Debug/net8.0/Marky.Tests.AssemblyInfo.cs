@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Marky.Tests")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+5f292316efad9dcf5686edc30e5cfd2ccca883cd")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+55f26bf69825016510714aea5eeda3a97dbf02b2")]
 [assembly: System.Reflection.AssemblyProductAttribute("Marky.Tests")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Marky.Tests")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

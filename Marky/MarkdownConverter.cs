@@ -35,8 +35,11 @@ public class MarkdownConverter
     internal string PotentialTableHeader { get; set; } = string.Empty;
 
     internal string? CodeBlockLanguage { get; set; }
+    internal ISet<int>? CodeBlockHighlightedLines { get; set; }
+    internal int CodeBlockLineNumber { get; set; }
 
     public bool HasMath { get; internal set; }
+    public bool HasTabbedCodeBlocks { get; internal set; }
 
     internal Dictionary<string, string> Footnotes { get; } = new();
     internal Dictionary<string, string> Abbreviations { get; } = new();
@@ -46,6 +49,21 @@ public class MarkdownConverter
 
     public List<Header> Headers { get; } = new();
     public Dictionary<string, object> Metadata { get; private set; } = new();
+    
+    /// <summary>
+    /// Optional metadata validator. If set, metadata will be validated against the schema.
+    /// </summary>
+    public MetadataValidator? MetadataValidator { get; set; }
+    
+    /// <summary>
+    /// If true, validation errors will throw exceptions. If false, errors are collected but conversion continues.
+    /// </summary>
+    public bool ThrowOnValidationError { get; set; } = false;
+    
+    /// <summary>
+    /// Contains validation errors from the last conversion, if any.
+    /// </summary>
+    public MetadataValidationResult? LastValidationResult { get; private set; }
 
     /// <summary>
     /// When true, single newlines inside a paragraph are rendered as <br/>.
@@ -62,12 +80,44 @@ public class MarkdownConverter
     public bool AutoGenerateHeaderIds { get; set; } = false;
 
     /// <summary>
+    /// When true, adds copy-to-clipboard buttons next to header anchor links.
+    /// Requires headers to have IDs (either auto-generated or manually specified).
+    /// Defaults to false for backward compatibility.
+    /// </summary>
+    public bool EnableAnchorLinkCopy { get; set; } = false;
+
+    /// <summary>
     /// Tracks used header IDs to prevent duplicates by adding numeric suffixes.
     /// </summary>
     internal HashSet<string> UsedHeaderIds { get; } = new();
     
     public bool EnableReadingTime { get; set; } = true;
     public int WordsPerMinute { get; set; } = 200;
+
+    /// <summary>
+    /// When true, automatically generates hierarchical numbering for headings (e.g., 1, 1.1, 1.1.1).
+    /// </summary>
+    public bool NumberHeadings { get; set; } = false;
+
+    /// <summary>
+    /// The heading level to start numbering from (1-6). Default is 1.
+    /// </summary>
+    public int NumberHeadingsStartLevel { get; set; } = 1;
+
+    /// <summary>
+    /// Maximum depth of numbering (e.g., 3 means up to x.x.x). Default is 6.
+    /// </summary>
+    public int NumberHeadingsDepth { get; set; } = 6;
+
+    /// <summary>
+    /// Format string for heading numbers. Use {0} for the number. Default is "{0}. ".
+    /// </summary>
+    public string? NumberHeadingsFormat { get; set; }
+
+    /// <summary>
+    /// The heading numberer instance, created when NumberHeadings is enabled.
+    /// </summary>
+    internal HeadingNumberer? HeadingNumberer { get; private set; }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MarkdownConverter"/> class,
@@ -108,6 +158,8 @@ public class MarkdownConverter
         new HighlightRule(),
         new StrikethroughRule(),
         new FootnoteReferenceRule(),
+        new AutoLinkRule(),
+        new ProgressBarRule(),
     };
 
         _states = new Dictionary<BlockState, IState>
@@ -118,10 +170,22 @@ public class MarkdownConverter
         { BlockState.InFencedCodeBlock, new InFencedCodeBlockState() },
         { BlockState.InTable, new InTableState() },
         { BlockState.InAdmonition, new InAdmonitionState() },
-        { BlockState.InCollapsibleSection, new InCollapsibleSectionState() }  // Add this line
+        { BlockState.InCollapsibleSection, new InCollapsibleSectionState() },
+        { BlockState.InTabbedCodeBlock, new InTabbedCodeBlockState() }
     };
         _currentState = _states[BlockState.None];
     }
+    /// <summary>
+    /// Gets the number prefix for a heading at the specified level.
+    /// Returns null if heading numbering is disabled or level is below start level.
+    /// </summary>
+    /// <param name="level">The heading level (1-6).</param>
+    /// <returns>The formatted number prefix, or null.</returns>
+    public string? GetHeadingNumber(int level)
+    {
+        return HeadingNumberer?.GetNumber(level);
+    }
+
     public void ConfigureImageRule(bool copyAssets, string inputDirectory, string outputDirectory)
     {
         var imageRule = _inlineRules.OfType<ImageRule>().FirstOrDefault();
@@ -140,12 +204,12 @@ public class MarkdownConverter
         }
     }
 
-    public void ConfigureLinkRule(bool rewriteMdLinks)
+    public void ConfigureLinkRule(bool rewriteMdLinks, bool openExternalLinksInNewTab = true)
     {
         var linkRule = _inlineRules.OfType<LinkRule>().FirstOrDefault();
         if (linkRule != null)
         {
-            linkRule.Configure(rewriteMdLinks);
+            linkRule.Configure(rewriteMdLinks, openExternalLinksInNewTab);
         }
     }
 
@@ -217,11 +281,33 @@ public class MarkdownConverter
                 try
                 {
                     Metadata = deserializer.Deserialize<Dictionary<string, object>>(yaml) ?? new Dictionary<string, object>();
+                    
+                    // Validate metadata if validator is set
+                    if (MetadataValidator != null)
+                    {
+                        LastValidationResult = MetadataValidator.Validate(Metadata);
+                        if (!LastValidationResult.IsValid)
+                        {
+                            var errorMessages = string.Join("\n", LastValidationResult.Errors.Select(e => $"  - {e.Field}: {e.Message}"));
+                            var errorText = $"Metadata validation failed:\n{errorMessages}";
+                            
+                            if (ThrowOnValidationError)
+                            {
+                                throw new InvalidOperationException(errorText);
+                            }
+                            else
+                            {
+                                // Log validation errors but continue processing
+                                // Errors are available via LastValidationResult property
+                            }
+                        }
+                    }
+                    
                     lines = lines.Skip(i + 1).ToList();
                 }
                 catch (Exception)
                 {
-                    // Ignore if YAML is invalid
+                    // Ignore if YAML is invalid (backward compatibility)
                 }
             }
         }
@@ -230,6 +316,10 @@ public class MarkdownConverter
         // Always process to support built-in variables even without custom metadata
         var variableProcessor = new VariableProcessor(Metadata, basePath);
         lines = lines.Select(line => variableProcessor.Process(line)).ToList();
+
+        // Process macros after variable substitution (so macro definitions can use variables)
+        var macroProcessor = new MacroProcessor(Metadata, basePath);
+        lines = lines.Select(line => macroProcessor.Process(line)).ToList();
 
         // Reading time integration
         if (EnableReadingTime)
@@ -244,6 +334,7 @@ public class MarkdownConverter
             Metadata["reading_time_text"] = reading.Text;
         }
         
+        lines = AttributeListPreprocessor.ProcessLines(lines);
         var htmlBody = new List<string>();
         var initialLines = lines;
         var processedLines = new List<string?>(initialLines);
@@ -260,6 +351,21 @@ public class MarkdownConverter
         UsedCitations.Clear();
         Headers.Clear();
         UsedHeaderIds.Clear();
+        HasTabbedCodeBlocks = false;
+
+        // Initialize heading numberer if enabled
+        if (NumberHeadings)
+        {
+            HeadingNumberer = new HeadingNumberer(
+                NumberHeadingsStartLevel,
+                NumberHeadingsDepth,
+                NumberHeadingsFormat
+            );
+        }
+        else
+        {
+            HeadingNumberer = null;
+        }
 
         // First pass: Identify and process definitions, replacing them with empty strings
         for (int i = 0; i < initialLines.Count; i++)
@@ -309,6 +415,11 @@ public class MarkdownConverter
             Metadata["hasMath"] = true;
         }
 
+        if (HasTabbedCodeBlocks)
+        {
+            Metadata["hasTabbedCodeBlocks"] = true;
+        }
+
         return finalHtml;
     }
 
@@ -334,29 +445,111 @@ public class MarkdownConverter
 
     internal BlockState GetStateForLine(string line)
     {
+        // Check for tabbed code block before regular fenced code block
+        if (TabbedCodeBlockRule.IsTabbedCodeBlock(line)) return BlockState.InTabbedCodeBlock;
         if (FencedCodeBlockRule.IsFencedCodeBlock(line)) return BlockState.InFencedCodeBlock;
         if (BlockquoteRule.IsBlockquote(line)) return BlockState.InBlockquote;
         if (UnorderedListRule.IsUnorderedList(line) ||
             OrderedListRule.IsOrderedList(line) ||
             TaskListRule.IsTaskListItem(line)) return BlockState.InList;
         if (AdmonitionRule.IsAdmonitionBlock(line)) return BlockState.InAdmonition;
-        if (CollapsibleSectionRule.IsCollapsibleStart(line)) return BlockState.InCollapsibleSection;  // Add this line
+        if (CollapsibleSectionRule.IsCollapsibleStart(line)) return BlockState.InCollapsibleSection;
         return BlockState.None;
     }
     internal void HandleFencedCodeBlockLogic(string line, List<string> htmlBody)
     {
-        if (htmlBody.Any())
+        if (!htmlBody.Any())
+            return;
+
+        var lastIndex = htmlBody.Count - 1;
+        var current = htmlBody[lastIndex];
+
+        bool isFirstContent = current.EndsWith(">");
+
+        // Track line number within this fenced code block (1-based)
+        CodeBlockLineNumber++;
+        var lineNumber = CodeBlockLineNumber;
+
+        bool isDiffLanguage =
+            !string.IsNullOrEmpty(CodeBlockLanguage) &&
+            (CodeBlockLanguage.Equals("diff", StringComparison.OrdinalIgnoreCase) ||
+             CodeBlockLanguage.Equals("patch", StringComparison.OrdinalIgnoreCase));
+
+        if (isDiffLanguage)
         {
-            if (htmlBody.Last().EndsWith(">"))
+            var sb = new StringBuilder(current);
+
+            if (!isFirstContent)
+                sb.Append('\n');
+
+            string display = line ?? string.Empty;
+
+            // Only treat '+' / '-' at column 0 as diff markers.
+            // Escaped literal prefixes: "\+foo" / "\-foo" should NOT be treated as diff.
+            bool isEscapedLiteral =
+                display.Length >= 2 &&
+                display[0] == '\\' &&
+                (display[1] == '+' || display[1] == '-');
+
+            bool isAdded = false;
+            bool isRemoved = false;
+
+            if (!isEscapedLiteral && display.Length > 0)
             {
-                htmlBody[htmlBody.Count - 1] += System.Security.SecurityElement.Escape(line);
+                char firstChar = display[0];
+                if (firstChar == '+')
+                {
+                    isAdded = true;
+                    display = display.Substring(1);
+                }
+                else if (firstChar == '-')
+                {
+                    isRemoved = true;
+                    display = display.Substring(1);
+                }
+            }
+
+            // Escaped literal: "\+foo" -> "+foo", "\-foo" -> "-foo"
+            if (isEscapedLiteral)
+            {
+                display = display.Substring(1);
+            }
+
+            // Highlight if this line number is in the parsed {…} set
+            bool isHighlighted =
+                CodeBlockHighlightedLines != null &&
+                CodeBlockHighlightedLines.Contains(lineNumber);
+
+            // Build class string in deterministic order
+            var cssClass = "code-line";
+            if (isAdded) cssClass += " added";
+            if (isRemoved) cssClass += " removed";
+            if (isHighlighted) cssClass += " highlighted";
+
+            var encoded = System.Security.SecurityElement.Escape(display);
+
+            sb.Append("<span class=\"")
+              .Append(cssClass)
+              .Append("\">")
+              .Append(encoded)
+              .Append("</span>");
+
+            htmlBody[lastIndex] = sb.ToString();
+        }
+        else
+        {
+            // original behavior for non-diff languages
+            if (isFirstContent)
+            {
+                htmlBody[lastIndex] += System.Security.SecurityElement.Escape(line);
             }
             else
             {
-                htmlBody[htmlBody.Count - 1] += "\n" + System.Security.SecurityElement.Escape(line);
+                htmlBody[lastIndex] += "\n" + System.Security.SecurityElement.Escape(line);
             }
         }
     }
+
 
     internal void HandleListLogic(string line, List<string> htmlBody)
     {
@@ -422,6 +615,7 @@ public class MarkdownConverter
     internal void HandleDefaultLogic(string line, List<string> htmlBody)
     {
         if (FencedCodeBlockRule.IsFencedCodeBlock(line)) return;
+        if (TabbedCodeBlockRule.IsTabbedCodeBlock(line)) return;
 
         foreach (var rule in _blockRules)
         {
@@ -455,7 +649,33 @@ public class MarkdownConverter
         if (!_paragraphBuffer.Any())
             return;
 
-        // Build paragraph respecting two-space hard breaks and optional preserve flag.
+        // Detect and strip a trailing attribute list on the last paragraph line
+        var attrs = new AttributeList();
+
+        int lastIndex = _paragraphBuffer.Count - 1;
+        var lastLineRaw = _paragraphBuffer[lastIndex] ?? string.Empty;
+
+        // Match: any text, then whitespace + { ... } at the end
+        var attrMatch = Regex.Match(lastLineRaw, @"^(.*?)(\s*\{.*\}\s*)$");
+        if (attrMatch.Success)
+        {
+            var attrText = attrMatch.Groups[2].Value.Trim();
+
+            try
+            {
+                attrs = AttributeParser.Parse(attrText);
+            }
+            catch
+            {
+                // Per spec: ignore malformed attribute lists silently
+                attrs = new AttributeList();
+            }
+
+            // Strip the attribute list from the visible text
+            _paragraphBuffer[lastIndex] = attrMatch.Groups[1].ToString();
+        }
+
+        // Build the paragraph content (existing behavior)
         var sb = new System.Text.StringBuilder();
 
         for (int i = 0; i < _paragraphBuffer.Count; i++)
@@ -475,21 +695,15 @@ public class MarkdownConverter
                 var trimmedRaw = rawLine.Substring(0, rawLine.Length - 2);
                 var processed = ApplyInlineRulesToContent(trimmedRaw);
                 sb.Append(processed);
-
-                // Always emit a hard break for the two-space rule (even if it's the last line)
-                // If it's the last line, we still append the <br> to reflect the user's intent.
                 sb.Append("<br>\n");
-
                 continue;
             }
 
-            // Normal handling (no two trailing spaces)
             var processedLine = ApplyInlineRulesToContent(rawLine);
             if (!isLastLine)
             {
                 if (PreserveLineBreaks)
                 {
-                    // Respect single newline -> emit <br>
                     sb.Append(processedLine);
                     sb.Append("<br>\n");
                 }
@@ -505,11 +719,16 @@ public class MarkdownConverter
             }
         }
 
-        var paragraphHtml = $"<p>{sb}</p>";
-        htmlBody.Add(paragraphHtml);
+        // Apply attributes to <p> if we found any
+        var attrString = attrs.ToHtmlAttributes();
+        var paragraphHtml = string.IsNullOrEmpty(attrString)
+            ? $"<p>{sb}</p>"
+            : $"<p {attrString}>{sb}</p>";
 
+        htmlBody.Add(paragraphHtml);
         _paragraphBuffer.Clear();
     }
+
 
 
     private string GetOpeningTag(ListType type) => type == ListType.Ordered ? "<ol>" : "<ul>";

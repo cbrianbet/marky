@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "tucHSA7kcEA=",
+  "dgSpecHash": "OJLB3iRkuJnmJkmEikfamMnU5C25s4KzezJ478xHyRmvcIZlDz4XOcKqnfFwdQL8eGzclEPpBJu3Pkx7dBv0gA==",
   "success": true,
-  "projectFilePath": "/Users/charlesbett/Source/marky/Marky.Tests/Marky.Tests.csproj",
+  "projectFilePath": "/Users/charlesbett/RiderProjects/marky/Marky.Tests/Marky.Tests.csproj",
   "expectedPackageFiles": [
     "/Users/charlesbett/.nuget/packages/castle.core/5.1.1/castle.core.5.1.1.nupkg.sha512",
     "/Users/charlesbett/.nuget/packages/coverlet.collector/6.0.0/coverlet.collector.6.0.0.nupkg.sha512",

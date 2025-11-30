@@ -1,58 +1,77 @@
-using System.Collections.Generic;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Marky.Utils
 {
     public static class AttributeParser
     {
-        public static string Parse(string attributeString)
+        private static readonly Regex AttrListRegex = new Regex(@"^\{\s*(.*?)\s*\}$", RegexOptions.Compiled | RegexOptions.Singleline);
+
+        // tokenization: id (#...), class (.class), key=value, key="value", key='value', bare-attr
+        private static readonly Regex TokenRegex = new Regex(
+            @"(?:(?:#(?<id>[-A-Za-z0-9_:]+))|(?:\.(?<class>[-A-Za-z0-9_:.]+))|(?:(?<key>[-A-Za-z0-9_:]+)\s*=\s*(?:""(?<dq>[^""]*)""|'(?<sq>[^']*)'|(?<unq>[^ \t""']+)))|(?<bare>[-A-Za-z0-9_:]+))",
+            RegexOptions.Compiled);
+
+        public static AttributeList Parse(string input)
         {
-            if (string.IsNullOrWhiteSpace(attributeString))
-            {
-                return string.Empty;
-            }
+            var result = new AttributeList();
 
-            var attributes = new StringBuilder();
-            var remaining = new StringBuilder(attributeString);
+            if (string.IsNullOrWhiteSpace(input))
+                return result;
 
-            // ID
-            var idRegex = new Regex(@"#([\w-]+)");
-            var idMatch = idRegex.Match(remaining.ToString());
-            if (idMatch.Success)
-            {
-                attributes.Append($" id=\"{idMatch.Groups[1].Value}\"");
-                remaining.Replace(idMatch.Value, "");
-            }
+            // Extract contents if the caller included braces
+            var m = AttrListRegex.Match(input.Trim());
+            string inner = m.Success ? m.Groups[1].Value : input.Trim();
 
-            // Classes
-            var classRegex = new Regex(@"\.([\w-]+)");
-            var classes = new List<string>();
-            var classMatches = classRegex.Matches(remaining.ToString());
-            foreach (Match match in classMatches)
+            // Tokenize
+            foreach (Match tok in TokenRegex.Matches(inner))
             {
-                classes.Add(match.Groups[1].Value);
-                remaining.Replace(match.Value, "");
-            }
-            if (classes.Count > 0)
-            {
-                attributes.Append($" class=\"{string.Join(" ", classes)}\"");
-            }
-
-            // Key-Value Pairs
-            var parts = remaining.ToString().Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
-            foreach (var part in parts)
-            {
-                var eqIndex = part.IndexOf('=');
-                if (eqIndex > 0)
+                if (tok.Groups["id"].Success)
                 {
-                    var key = part.Substring(0, eqIndex);
-                    var value = part.Substring(eqIndex + 1).Trim('"', '\'');
-                    attributes.Append($" {key}=\"{value}\"");
+                    result.Id = SanitizeId(tok.Groups["id"].Value);
+                }
+                else if (tok.Groups["class"].Success)
+                {
+                    result.Classes.Add(SanitizeClass(tok.Groups["class"].Value));
+                }
+                else if (tok.Groups["key"].Success)
+                {
+                    var key = tok.Groups["key"].Value;
+                    var val = tok.Groups["dq"].Success ? tok.Groups["dq"].Value
+                              : tok.Groups["sq"].Success ? tok.Groups["sq"].Value
+                              : tok.Groups["unq"].Success ? tok.Groups["unq"].Value
+                              : string.Empty;
+
+                    result.Attributes[SanitizeAttributeName(key)] = val;
+                }
+                else if (tok.Groups["bare"].Success)
+                {
+                    // boolean attribute
+                    var key = tok.Groups["bare"].Value;
+                    result.Attributes[SanitizeAttributeName(key)] = null!;
                 }
             }
 
-            return attributes.ToString().Trim();
+            return result;
+        }
+
+        // Sanitizers: keep simple rules — remove quotes, illegal whitespace, etc.
+        private static string SanitizeId(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return id;
+            // allow letters, digits, hyphen, underscore, colon, period
+            return Regex.Replace(id, @"[^\w\-\:\.]", "-");
+        }
+
+        private static string SanitizeClass(string cls)
+        {
+            if (string.IsNullOrEmpty(cls)) return cls;
+            return Regex.Replace(cls, @"[^\w\-\:\.]", "-");
+        }
+
+        private static string SanitizeAttributeName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return name;
+            return Regex.Replace(name, @"[^\w\-\:\.]", "");
         }
     }
 }

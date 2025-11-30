@@ -117,8 +117,6 @@ public class MarkdownConverterTests
         Assert.Contains("Helpful suggestion", result);
     }
 
-
-
     [Fact]
     public void MultipleBlocksSeparatedByBlankLines_ProduceSeparateDlBlocks()
     {
@@ -653,6 +651,62 @@ public void Convert_WithSpoilerTags_ConvertsToSpoilerSpans()  // Remove "ToHtml"
         var result = converter.Convert(markdown);
 
         Assert.Contains("<p>Hello World!</p>", result);
+    }
+    
+    [Fact]
+    public void Convert_AutoLinksPlainUrls_WhenEnabled()
+    {
+        var converter = new MarkdownConverter();
+        // ensure AutoLinkRule is in _inlineRules and enabled
+        var markdown = "Go to http://example.com now.";
+        var html = converter.Convert(markdown);
+
+        Assert.Contains("<a href=\"http://example.com\"", html);
+    }
+    
+    [Fact]
+    public void Paragraph_NextLineAttributeList_AppliesClassAndConsumesLine()
+    {
+        var markdown = "Text paragraph\n{.note}\n";
+        var html = _converter.Convert(markdown);
+
+        Assert.Contains("<p", html);
+        Assert.Contains(">Text paragraph</p>", html);
+        Assert.Contains("class=\"note\"", html);
+        Assert.DoesNotContain("<p>{.note}</p>", html);
+        Assert.DoesNotContain("{.note}", html);
+    }
+
+    [Fact]
+    public void Convert_ShouldDefaultToDisabledExternalLinksForProgrammaticUse()
+    {
+        // Arrange: Create MarkdownConverter without calling ConfigureLinkRule() - this tests programmatic use default
+        var converter = new MarkdownConverter();
+        
+        // Act
+        var markdown = "Visit [external site](https://example.com) and [internal](/page).";
+        var html = converter.Convert(markdown);
+        
+        // Assert: External links should NOT have target="_blank" by default (backward compatibility for programmatic use)
+        // External link should not have target="_blank"
+        var externalLinkPattern = @"<a\s+href=""https://example\.com""[^>]*>external site</a>";
+        var externalMatch = System.Text.RegularExpressions.Regex.Match(html, externalLinkPattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        Assert.True(externalMatch.Success, $"Expected external link with href='https://example.com'. Got: {html}");
+        
+        var externalTag = externalMatch.Value;
+        Assert.False(System.Text.RegularExpressions.Regex.IsMatch(externalTag, @"target\s*=\s*""_blank""", System.Text.RegularExpressions.RegexOptions.IgnoreCase),
+            $"Did not expect target=\"_blank\" in external link by default for programmatic use. Got: {externalTag}");
+        Assert.False(System.Text.RegularExpressions.Regex.IsMatch(externalTag, @"rel\s*=\s*""noopener\s+noreferrer""", System.Text.RegularExpressions.RegexOptions.IgnoreCase),
+            $"Did not expect rel=\"noopener noreferrer\" in external link by default for programmatic use. Got: {externalTag}");
+        
+        // Internal link should also not have target="_blank" (as expected)
+        var internalLinkPattern = @"<a\s+href=""/page""[^>]*>internal</a>";
+        var internalMatch = System.Text.RegularExpressions.Regex.Match(html, internalLinkPattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        Assert.True(internalMatch.Success, $"Expected internal link with href='/page'. Got: {html}");
+        
+        var internalTag = internalMatch.Value;
+        Assert.False(System.Text.RegularExpressions.Regex.IsMatch(internalTag, @"target\s*=\s*""_blank""", System.Text.RegularExpressions.RegexOptions.IgnoreCase),
+            $"Did not expect target=\"_blank\" in internal link. Got: {internalTag}");
     }
 
 }

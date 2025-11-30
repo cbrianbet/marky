@@ -9,7 +9,18 @@ namespace Marky.Rules;
 /// </summary>
 public class ImageRule : IParseRule
 {
-    private static readonly Regex ImageRegex = new(@"!\[(.*?)\]\((.*?)\)(?:\{(.*?)\})?", RegexOptions.Compiled);
+    private static readonly Regex ImageRegex = new(
+        @"!\[(?<alt>[^\]]*)\]" +              // alt text
+        @"\(" +
+        @"\s*(?<src>[^)\s]+)" +           // src: up to first whitespace or ')'
+        @"(?:\s+(?:" +
+        @"""(?<title_dq>[^""]*)""|" + // "title"
+        @"'(?<title_sq>[^']*)'|" +    // 'title'
+        @"(?<title_unq>[^)]+)" +      // unquoted title up to ')'
+        @"))?" +
+        @"\s*\)" +
+        @"(?:\{(?<attrs>[^}]*)\})?",          // optional { ... }
+        RegexOptions.Compiled);
 
     private bool _copyAssets;
     private string? _inputDirectory;
@@ -27,9 +38,19 @@ public class ImageRule : IParseRule
     {
         return ImageRegex.Replace(markdown, match =>
         {
-            string alt = match.Groups[1].Value;
-            string src = match.Groups[2].Value;
-            string attributes = match.Groups.Count > 3 ? match.Groups[3].Value : string.Empty;
+            var alt = match.Groups["alt"].Value;
+            var src = match.Groups["src"].Value;
+
+            // Pick whichever title group matched
+            string title = string.Empty;
+            if (match.Groups["title_dq"].Success)
+                title = match.Groups["title_dq"].Value;
+            else if (match.Groups["title_sq"].Success)
+                title = match.Groups["title_sq"].Value;
+            else if (match.Groups["title_unq"].Success)
+                title = match.Groups["title_unq"].Value.Trim();
+
+            var attrsText = match.Groups["attrs"].Success ? match.Groups["attrs"].Value : string.Empty;
 
             if (_copyAssets && !string.IsNullOrEmpty(_inputDirectory) && !string.IsNullOrEmpty(_outputDirectory) && IsLocalPath(src))
             {
@@ -44,9 +65,21 @@ public class ImageRule : IParseRule
                 }
             }
 
-            string parsedAttributes = AttributeParser.Parse(attributes);
+            // Parse attribute list 
+            var attrList = AttributeParser.Parse(attrsText);
 
-            return $"<img src=\"{src}\" alt=\"{alt}\"{(string.IsNullOrEmpty(parsedAttributes) ? "" : " ")}{parsedAttributes}>";
+            // Inject title into attributes so it gets encoded and rendered
+            if (!string.IsNullOrEmpty(title))
+            {
+                if (!attrList.Attributes.ContainsKey("title"))
+                {
+                    attrList.Attributes["title"] = title;
+                }
+            }
+
+            string parsedAttributes = attrList.ToHtmlAttributes();
+
+            return $"<img src=\"{src}\" alt=\"{alt}\"{(string.IsNullOrEmpty(parsedAttributes) ? "" : " " + parsedAttributes)}>";
         });
     }
 

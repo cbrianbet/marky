@@ -131,7 +131,7 @@ public class VideoRule : IParseRule
             embedUrl += $"?start={startTime}";
         }
 
-        string parsedAttributes = AttributeParser.Parse(attributes);
+        string parsedAttributes = AttributeParser.Parse(attributes).ToHtmlAttributes();
         var attributesHtml = string.IsNullOrEmpty(parsedAttributes) ? "" : $" {parsedAttributes}";
 
         // Generate responsive iframe wrapper
@@ -150,7 +150,7 @@ public class VideoRule : IParseRule
             embedUrl += $"#t={startTime}";
         }
 
-        string parsedAttributes = AttributeParser.Parse(attributes);
+        string parsedAttributes = AttributeParser.Parse(attributes).ToHtmlAttributes();
         var attributesHtml = string.IsNullOrEmpty(parsedAttributes) ? "" : $" {parsedAttributes}";
 
         // Generate responsive iframe wrapper
@@ -175,7 +175,7 @@ public class VideoRule : IParseRule
             }
         }
 
-        string parsedAttributes = AttributeParser.Parse(attributes);
+        string parsedAttributes = AttributeParser.Parse(attributes).ToHtmlAttributes();
         var attributesHtml = string.IsNullOrEmpty(parsedAttributes) ? "" : $" {parsedAttributes}";
 
         // Generate HTML5 video tag with responsive wrapper

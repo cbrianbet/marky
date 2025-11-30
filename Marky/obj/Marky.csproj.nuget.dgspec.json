@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "/Users/charlesbett/Source/marky/Marky/Marky.csproj": {}
+    "/Users/charlesbett/RiderProjects/marky/Marky/Marky.csproj": {}
   },
   "projects": {
-    "/Users/charlesbett/Source/marky/Marky/Marky.csproj": {
+    "/Users/charlesbett/RiderProjects/marky/Marky/Marky.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "/Users/charlesbett/Source/marky/Marky/Marky.csproj",
+        "projectUniqueName": "/Users/charlesbett/RiderProjects/marky/Marky/Marky.csproj",
         "projectName": "Marky",
-        "projectPath": "/Users/charlesbett/Source/marky/Marky/Marky.csproj",
+        "projectPath": "/Users/charlesbett/RiderProjects/marky/Marky/Marky.csproj",
         "packagesPath": "/Users/charlesbett/.nuget/packages/",
-        "outputPath": "/Users/charlesbett/Source/marky/Marky/obj/",
+        "outputPath": "/Users/charlesbett/RiderProjects/marky/Marky/obj/",
         "projectStyle": "PackageReference",
         "configFilePaths": [
           "/Users/charlesbett/.nuget/NuGet/NuGet.Config"

@@ -168,5 +168,18 @@ namespace Marky.Tests.RuleTests
             Assert.Contains("<pre><code>first\n</code></pre>", html);
             Assert.Contains("<pre><code>second\n</code></pre>", html);
         }
+        
+        [Fact]
+        public void FencedCode_WithLanguageAndAttributes_AppliesClassesAndDataAttributes()
+        {
+            var markdown = "```js {.dark data-x=1}\ncode\n```";
+            var html = _converter.Convert(markdown);
+
+            Assert.Contains("<pre", html);
+            Assert.Contains("data-x=\"1\"", html);
+
+            Assert.Contains("<code", html);
+            Assert.Contains("class=\"language-js dark\"", html);
+        }
     }
 }

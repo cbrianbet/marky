@@ -11,5 +11,6 @@ internal enum BlockState
     InFencedCodeBlock,
     InTable,
     InAdmonition,
-    InCollapsibleSection
+    InCollapsibleSection,
+    InTabbedCodeBlock
 }

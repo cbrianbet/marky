@@ -24,7 +24,27 @@ public class Program
 
         markdownConverter.PreserveLineBreaks = arguments.PreserveLineBreaks;
         markdownConverter.AutoGenerateHeaderIds = arguments.AutoGenerateHeaderIds;
+        markdownConverter.EnableAnchorLinkCopy = arguments.AnchorLinks;
         markdownConverter.EnableReadingTime = !arguments.DisableReadingTime;
+        markdownConverter.NumberHeadings = arguments.NumberHeadings;
+        markdownConverter.NumberHeadingsStartLevel = arguments.NumberHeadingsStartLevel;
+        markdownConverter.NumberHeadingsDepth = arguments.NumberHeadingsDepth;
+        markdownConverter.NumberHeadingsFormat = arguments.NumberHeadingsFormat;
+        
+        // Set up metadata validation if schema file is provided
+        if (!string.IsNullOrEmpty(arguments.SchemaFile))
+        {
+            var validator = MetadataValidator.FromSchemaFile(arguments.SchemaFile, arguments.StrictValidation);
+            if (validator == null)
+            {
+                Console.WriteLine($"Warning: Could not load schema file '{arguments.SchemaFile}'. Validation will be skipped.");
+            }
+            else
+            {
+                markdownConverter.MetadataValidator = validator;
+                markdownConverter.ThrowOnValidationError = arguments.StrictValidation;
+            }
+        }
 
         var outputDirectory = Path.GetDirectoryName(Path.GetFullPath(arguments.OutputFile)) ?? ".";
         var inputDirectory = Path.GetDirectoryName(Path.GetFullPath(arguments.InputFile)) ?? ".";
@@ -36,6 +56,9 @@ public class Program
         }
         if (arguments.WpmOverride.HasValue)
             markdownConverter.WordsPerMinute = arguments.WpmOverride.Value;
+        
+        // Configure link rule with external links setting
+        markdownConverter.ConfigureLinkRule(rewriteMdLinks: false, openExternalLinksInNewTab: arguments.OpenExternalLinksInNewTab);
 
         // Initialize Asset Processing
         var assetManager = new AssetManager(outputDirectory, inputDirectory);
@@ -56,13 +79,35 @@ public class Program
 
         if (Directory.Exists(arguments.InputFile))
         {
+            // Load metadata validator if schema file is provided
+            MetadataValidator? siteValidator = null;
+            if (!string.IsNullOrEmpty(arguments.SchemaFile))
+            {
+                siteValidator = MetadataValidator.FromSchemaFile(arguments.SchemaFile, arguments.StrictValidation);
+                if (siteValidator == null)
+                {
+                    Console.WriteLine($"Warning: Could not load schema file '{arguments.SchemaFile}'. Validation will be skipped.");
+                }
+            }
+            
             var siteBuilder = new SiteBuilder(
                 arguments.InputFile, 
                 arguments.OutputFile, 
                 arguments.Theme, 
                 arguments.CopyAssets, 
                 arguments.PreserveLineBreaks,
-                arguments.AutoGenerateHeaderIds
+                arguments.AutoGenerateHeaderIds,
+                siteValidator,
+                arguments.StrictValidation,
+                enableBreadcrumbs: true,
+                breadcrumbSeparator: "/",
+                enablePrevNext: arguments.EnablePrevNext,
+                prevNextOrderBy: arguments.PrevNextOrderBy,
+                numberHeadings: arguments.NumberHeadings,
+                numberHeadingsStartLevel: arguments.NumberHeadingsStartLevel,
+                numberHeadingsDepth: arguments.NumberHeadingsDepth,
+                numberHeadingsFormat: arguments.NumberHeadingsFormat,
+                anchorLinks: arguments.AnchorLinks
             );
             
             try

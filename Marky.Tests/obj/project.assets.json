@@ -5727,11 +5727,11 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "/Users/charlesbett/Source/marky/Marky.Tests/Marky.Tests.csproj",
+      "projectUniqueName": "/Users/charlesbett/RiderProjects/marky/Marky.Tests/Marky.Tests.csproj",
       "projectName": "Marky.Tests",
-      "projectPath": "/Users/charlesbett/Source/marky/Marky.Tests/Marky.Tests.csproj",
+      "projectPath": "/Users/charlesbett/RiderProjects/marky/Marky.Tests/Marky.Tests.csproj",
       "packagesPath": "/Users/charlesbett/.nuget/packages/",
-      "outputPath": "/Users/charlesbett/Source/marky/Marky.Tests/obj/",
+      "outputPath": "/Users/charlesbett/RiderProjects/marky/Marky.Tests/obj/",
       "projectStyle": "PackageReference",
       "configFilePaths": [
         "/Users/charlesbett/.nuget/NuGet/NuGet.Config"
@@ -5746,8 +5746,8 @@
         "net8.0": {
           "targetAlias": "net8.0",
           "projectReferences": {
-            "/Users/charlesbett/Source/marky/Marky/Marky.csproj": {
-              "projectPath": "/Users/charlesbett/Source/marky/Marky/Marky.csproj"
+            "/Users/charlesbett/RiderProjects/marky/Marky/Marky.csproj": {
+              "projectPath": "/Users/charlesbett/RiderProjects/marky/Marky/Marky.csproj"
             }
           }
         }
@@ -5756,11 +5756,6 @@
         "warnAsError": [
           "NU1605"
         ]
-      },
-      "restoreAuditProperties": {
-        "enableAudit": "true",
-        "auditLevel": "low",
-        "auditMode": "direct"
       }
     },
     "frameworks": {

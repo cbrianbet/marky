@@ -39,6 +39,8 @@ public class InlineRuleTests
     public void LinkRule_ShouldConvert(string markdown, string expected)
     {
         var rule = new LinkRule();
+        // Disable external links for backward compatibility with existing test expectations
+        rule.Configure(rewriteMdLinks: false, openExternalLinksInNewTab: false);
         Assert.Equal(expected, rule.Apply(markdown));
     }
 

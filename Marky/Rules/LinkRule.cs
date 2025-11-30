@@ -1,38 +1,127 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Text.RegularExpressions;
 using Marky.Utils;
 
-namespace Marky.Rules;
-
-/// <summary>
-/// A rule to convert Markdown links ([text](url){...}) into HTML anchor tags with custom attributes.
-/// </summary>
-public class LinkRule : IParseRule
+namespace Marky.Rules
 {
-    private static readonly Regex LinkRegex = new(@"(?:\[(.*?)\]\((.*?)\))(?:\{(.*?)\})?", RegexOptions.Compiled);
-    private bool _rewriteMdLinks;
-
-    public void Configure(bool rewriteMdLinks)
+    /// <summary>
+    /// A rule to convert Markdown links ([text](url "title"){...}) into HTML anchor tags with custom attributes.
+    /// </summary>
+    public class LinkRule : IParseRule
     {
-        _rewriteMdLinks = rewriteMdLinks;
-    }
+        // [text](url "optional title"){optional attrs}
+        private static readonly Regex LinkRegex = new(
+            @"\[(?<text>[^\]]*)\]" +
+            @"\(" +
+            @"\s*(?<url>[^)\s]*)" + 
+                @"(?:\s+(?:" +
+                    @"""(?<title_dq>[^""]*)""|" +   
+                    @"'(?<title_sq>[^']*)'|" +      
+                    @"(?<title_unq>[^)]+)" +    
+                @"))?" +
+            @"\s*\)" +
+            @"(?:\s*\{(?<attrs>[^}]*)\})?",    
+            RegexOptions.Compiled);
 
-    /// <inheritdoc/>
-    public string Apply(string markdown)
-    {
-        return LinkRegex.Replace(markdown, match =>
+        private bool _rewriteMdLinks;
+        private bool _openExternalLinksInNewTab = false; // default false for backward compatibility
+
+        public void Configure(bool rewriteMdLinks, bool openExternalLinksInNewTab = true)
         {
-            string text = match.Groups[1].Value;
-            string url = match.Groups[2].Value;
-            string attributes = match.Groups.Count > 3 ? match.Groups[3].Value : string.Empty;
+            _rewriteMdLinks = rewriteMdLinks;
+            _openExternalLinksInNewTab = openExternalLinksInNewTab;
+        }
 
-            if (_rewriteMdLinks && url.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("http"))
+        /// <summary>
+        /// Determines if a URL is external (starts with http://, https://, or //)
+        /// </summary>
+        private static bool IsExternalLink(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url))
+                return false;
+
+            var trimmedUrl = url.Trim();
+            return trimmedUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                   trimmedUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                   trimmedUrl.StartsWith("//", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public string Apply(string markdown)
+        {
+            if (string.IsNullOrEmpty(markdown))
+                return markdown;
+
+            return LinkRegex.Replace(markdown, match =>
             {
-                url = Path.ChangeExtension(url, ".html");
-            }
+                var text = match.Groups["text"].Value;
+                var url  = match.Groups["url"].Value;
 
-            string parsedAttributes = AttributeParser.Parse(attributes);
+                // --- Title extraction ---
+                string title = string.Empty;
+                if (match.Groups["title_dq"].Success)
+                    title = match.Groups["title_dq"].Value;
+                else if (match.Groups["title_sq"].Success)
+                    title = match.Groups["title_sq"].Value;
+                else if (match.Groups["title_unq"].Success)
+                    title = match.Groups["title_unq"].Value.Trim();
 
-            return $"<a href=\"{url}\"{(string.IsNullOrEmpty(parsedAttributes) ? "" : " ")}{parsedAttributes}>{text}</a>";
-        });
+                // --- .md → .html rewriting for internal links ---
+                if (_rewriteMdLinks &&
+                    url.EndsWith(".md", StringComparison.OrdinalIgnoreCase) &&
+                    !url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                {
+                    url = Path.ChangeExtension(url, ".html");
+                }
+
+                // --- Attribute list from {...} ---
+                var attrsRaw = match.Groups["attrs"].Success ? match.Groups["attrs"].Value : string.Empty;
+                var attrList = AttributeParser.Parse(attrsRaw);
+
+                // Inject title unless user explicitly set one in attrs
+                if (!string.IsNullOrEmpty(title) && !attrList.Attributes.ContainsKey("title"))
+                {
+                    attrList.Attributes["title"] = title;
+                }
+
+                // Turn AttributeList into HTML attributes
+                var parsedAttributes = attrList.ToHtmlAttributes();
+
+                // --- External link handling (target/rel) ---
+                bool isExternal = _openExternalLinksInNewTab && IsExternalLink(url);
+
+                var attributeParts = new List<string>();
+
+                if (!string.IsNullOrEmpty(parsedAttributes))
+                {
+                    // parsedAttributes looks like: id="..." class="..." data-x="..."
+                    // It's already a space-separated list of attribute fragments
+                    attributeParts.Add(parsedAttributes.Trim());
+                }
+
+                if (isExternal)
+                {
+                    // If target or rel already in parsed attributes, don't duplicate
+                    var lower = parsedAttributes?.ToLowerInvariant() ?? string.Empty;
+
+                    if (!lower.Contains("target="))
+                    {
+                        attributeParts.Add("target=\"_blank\"");
+                    }
+
+                    if (!lower.Contains("rel="))
+                    {
+                        attributeParts.Add("rel=\"noopener noreferrer\"");
+                    }
+                }
+
+                var allAttributes = attributeParts.Count > 0
+                    ? " " + string.Join(" ", attributeParts)
+                    : string.Empty;
+
+                return $"<a href=\"{url}\"{allAttributes}>{text}</a>";
+            });
+        }
     }
 }

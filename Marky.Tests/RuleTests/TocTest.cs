@@ -125,7 +125,7 @@ Some paragraph text without any headers.
         var expectedToc = "<ul>\n" +
                           "<li><a href=\"#header\">Header</a></li>\n" +
                           "<li><a href=\"#sub-header\">Sub Header</a></li>\n" +
-                          "<li><a href=\"#header\">Header</a></li>\n" +
+                          "<li><a href=\"#header-1\">Header</a></li>\n" +
                           "</ul>";
         Assert.Contains(expectedToc, html);
     }
